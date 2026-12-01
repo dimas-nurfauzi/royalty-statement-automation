@@ -1,0 +1,67 @@
+# royalty-statement-automation
+
+A case study in automating royalty statement processing for a small music
+publisher: statements arrive from many sources in different formats, every
+line has to be matched to the right song and songwriter, and every number has
+to add up before anyone gets paid.
+
+> **All data in this repository is synthetic.** Songwriters, songs, sources
+> and amounts are made up by a generator script. No real company, person or
+> statement is used.
+
+**Status:** work in progress.
+
+## The problem
+
+A publisher collects royalties for its songwriters from collecting societies,
+digital services and sub-publishers. Each source sends periodic statements in
+its own format: different columns, number formats, currencies and ways of
+writing a song title. Someone has to:
+
+1. read each statement and bring it into one format,
+2. find which song in the catalogue each line is about,
+3. check the totals and spot anything odd (unknown songs, duplicates,
+   amounts that don't add up),
+4. split the money per songwriter by their share.
+
+Done by hand in spreadsheets, that's slow and error-prone, and it gets worse
+as the catalogue grows.
+
+## The approach
+
+```
+statement file ──► n8n ──► Python service ──────────────► Google Sheets
+                    │       parse · normalise · match       review queue
+                    │       · check totals · flag           (a person decides)
+                    │            │
+                    │            └─ local LLM (Ollama), only for
+                    │               unknown formats and hard title matches
+                    └──► summary per songwriter
+```
+
+- **n8n** orchestrates: picks up a statement, calls the service, routes
+  results.
+- **A small Python service** does everything that must be exactly right
+  (parsing, money, matching, checks), with tests.
+- **A local LLM** helps only where rules run out, and never touches amounts.
+- **A person reviews** every line the system isn't sure about, in Google
+  Sheets.
+
+## Plan
+
+| Step | What | Done when |
+|---|---|---|
+| B1 | Repo, synthetic catalogue and statements with known answers | `make data` regenerates the same files; tests pass |
+| B2 | Service: parse each format, normalise, match to the catalogue, check totals | Every synthetic line is matched or flagged; accuracy measured |
+| B3 | n8n workflow: statement in → service → review queue in Google Sheets | One statement goes through end to end |
+| B4 | LLM for unknown formats and hard title matches, with evaluation | Measured against the known answers, compared with rules only |
+| B5 | Discovery, prioritisation, impact report, one-page summary | A non-technical reader understands what it does and what it saves |
+
+## Layout
+
+```
+src/royalty/   Python package (service code)
+data/          synthetic catalogue, statements and expected answers
+tests/         pytest
+docs/          decisions and write-ups
+```
