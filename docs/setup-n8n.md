@@ -1,5 +1,7 @@
 # Running the workflow (n8n + Google Sheets)
 
+> Bahasa Indonesia: [setup-n8n.id.md](setup-n8n.id.md).
+
 About 20 minutes the first time. Everything runs on your machine except the
 spreadsheet, which lives in your Google account.
 

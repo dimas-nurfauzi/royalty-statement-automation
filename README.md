@@ -77,6 +77,7 @@ make help
 - Results: [docs/evaluation.md](docs/evaluation.md)
 - Running the n8n workflow with Google Sheets:
   [docs/setup-n8n.md](docs/setup-n8n.md)
+  (Bahasa Indonesia: [docs/setup-n8n.id.md](docs/setup-n8n.id.md))
 
 **What leaves your machine:** only what the workflow writes to Google Sheets
 (titles, amounts, suggestions, payout totals). Statements and the catalogue
