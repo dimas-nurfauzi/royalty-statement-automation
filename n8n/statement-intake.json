@@ -1,0 +1,319 @@
+{
+  "id": "statementIntake01",
+  "name": "Statement intake",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Upload a royalty statement",
+        "formDescription": "CSV statements from known sources. Lines the system isn't sure about go to the Review tab in Google Sheets. Synthetic data only.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Statement file",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".csv",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "name": "Upload statement",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "6f1d0c52-9a3e-4b7e-8d21-5c0a7e3b9f10"
+    },
+    {
+      "parameters": {
+        "jsCode": "// The one setting to change: the ID from your spreadsheet's URL\n// (https://docs.google.com/spreadsheets/d/<THIS PART>/edit).\nconst SPREADSHEET_ID = 'PASTE_YOUR_SPREADSHEET_ID_HERE';\n\nconst item = $input.first();\nconst key = Object.keys(item.binary ?? {})[0];\nif (!key) throw new Error('No file was uploaded');\nconst file = item.binary[key];\nreturn [{\n  json: { fileName: file.fileName, spreadsheetId: SPREADSHEET_ID, receivedAt: new Date().toISOString() },\n  binary: { statement: file },\n}];"
+      },
+      "name": "Prepare file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/statements",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "file",
+              "value": "={{ $json.fileName }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "statement",
+        "options": {}
+      },
+      "name": "Call service",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $('Call service').first().json;\nconst p = $('Prepare file').first().json;\nreturn [{ json: {\n  received_at: p.receivedAt,\n  file: r.file,\n  format: r.format,\n  currency: r.currency,\n  lines: r.summary.lines,\n  auto: r.summary.auto,\n  review: r.summary.review,\n  stated_total: r.stated_total ?? '',\n  computed_total: r.computed_total,\n  payable: r.payable ? 'yes' : 'NO - held',\n  issues: r.issues.join(', '),\n} }];"
+      },
+      "name": "Statement row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Prepare file').first().json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Statements"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "name": "Add to Statements",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        920,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Only the lines a person must look at. The service already decided which.\nconst r = $('Call service').first().json;\nconst p = $('Prepare file').first().json;\nreturn r.lines\n  .filter((l) => l.status === 'review')\n  .map((l) => ({ json: {\n    received_at: p.receivedAt,\n    file: r.file,\n    row: l.row,\n    title: l.title,\n    amount: l.amount,\n    currency: r.currency,\n    suggestion: l.work_id ? `${l.work_title} (${l.work_id})` : '',\n    method: l.method,\n    score: l.score,\n    reasons: l.reasons.join(', '),\n    flags: l.flags.join(', '),\n    note: l.note,\n    decision: '',\n    decided_by: '',\n  } }));"
+      },
+      "name": "Review rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Prepare file').first().json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Review"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "name": "Add to Review",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Payouts only for a statement that adds up; a held statement pays nothing yet.\nconst r = $('Call service').first().json;\nconst p = $('Prepare file').first().json;\nif (!r.payable) return [];\nreturn r.payouts.map((x) => ({ json: {\n  received_at: p.receivedAt,\n  file: r.file,\n  currency: r.currency,\n  writer_id: x.writer_id,\n  name: x.name,\n  amount: x.amount,\n} }));"
+      },
+      "name": "Payout rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Prepare file').first().json.spreadsheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Payouts"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "name": "Add to Payouts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        920,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Statement processed",
+        "completionMessage": "={{ (() => { const r = $('Call service').first().json; return `${r.file}: ${r.summary.auto} of ${r.summary.lines} lines matched automatically, ${r.summary.review} sent to the Review tab. ` + (r.payable ? 'Payouts added.' : `HELD, not paid: ${r.issues.join(', ')}.`); })() }}"
+      },
+      "name": "Done",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        700,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Could not process this file",
+        "completionMessage": "={{ 'The service refused the file: ' + ($json.error?.message ?? 'unknown error') + '. If it is a new source, its format has to be added first.' }}"
+      },
+      "name": "Refused",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        700,
+        900
+      ]
+    }
+  ],
+  "connections": {
+    "Upload statement": {
+      "main": [
+        [
+          {
+            "node": "Prepare file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare file": {
+      "main": [
+        [
+          {
+            "node": "Call service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call service": {
+      "main": [
+        [
+          {
+            "node": "Statement row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Review rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Payout rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Statement row": {
+      "main": [
+        [
+          {
+            "node": "Add to Statements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review rows": {
+      "main": [
+        [
+          {
+            "node": "Add to Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payout rows": {
+      "main": [
+        [
+          {
+            "node": "Add to Payouts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}
