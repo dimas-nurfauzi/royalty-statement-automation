@@ -9,7 +9,7 @@ to add up before anyone gets paid.
 > and amounts are made up by a generator script. No real company, person or
 > statement is used.
 
-**Status:** work in progress.
+**Status:** B1–B3 done: statements go from an n8n form through the service into Google Sheets. B4 (local LLM) and B5 (report) are next.
 
 ## The problem
 
