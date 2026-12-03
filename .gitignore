@@ -12,3 +12,6 @@ __pycache__/
 
 # Run outputs
 out/
+
+# editor lock files (LibreOffice opens the CSVs)
+.~lock.*#

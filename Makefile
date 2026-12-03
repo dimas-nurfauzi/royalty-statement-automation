@@ -1,7 +1,7 @@
 VENV := .venv
 PY := $(VENV)/bin/python
 
-.PHONY: help venv data test lint check-data eval process
+.PHONY: help venv data test lint check-data eval process api up down logs import
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -32,3 +32,18 @@ eval: venv ## Measure matching against the expected answers (writes out/evaluati
 
 process: venv ## Process one statement: make process FILE=data/statements/harbour_2026Q3.csv
 	$(PY) -m royalty.process $(FILE)
+
+api: venv ## Run the service locally on :8000 (without Docker)
+	$(VENV)/bin/uvicorn royalty.api:app --port 8000 --reload
+
+up: ## Start the service and n8n in Docker
+	docker compose up -d --build --wait
+
+import: ## Import the workflow into n8n (OVERWRITES your edits in n8n: ID and credentials)
+	docker compose exec -T n8n n8n import:workflow --input=/workflows/statement-intake.json
+
+down: ## Stop the stack (n8n data is kept in its volume)
+	docker compose down
+
+logs: ## Follow the service and n8n logs
+	docker compose logs -f --tail=50

@@ -14,10 +14,12 @@ DATA = Path(__file__).parent.parent / "data"
 
 def test_generator_reproduces_committed_data(tmp_path):
     generate(tmp_path)
-    for path in DATA.rglob("*"):
-        if path.is_file():
-            fresh = tmp_path / path.relative_to(DATA)
-            assert filecmp.cmp(path, fresh, shallow=False), f"{path} differs from a fresh run"
+    fresh = {p.relative_to(tmp_path) for p in tmp_path.rglob("*") if p.is_file()}
+    # Only data files count: an editor's lock file next to a CSV is not data.
+    committed = {p.relative_to(DATA) for p in DATA.rglob("*") if p.suffix in {".csv", ".json"}}
+    assert committed == fresh, "data/ has files the generator doesn't make, or misses some"
+    for rel in fresh:
+        assert filecmp.cmp(DATA / rel, tmp_path / rel, shallow=False), f"{rel} differs"
 
 
 def test_every_statement_says_it_is_synthetic():
