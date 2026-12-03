@@ -13,7 +13,7 @@ def post(name: str, body: bytes):
 
 
 def test_health():
-    assert client.get("/health").json() == {"status": "ok", "works": 40}
+    assert client.get("/health").json() == {"status": "ok", "works": 40, "llm": None}
 
 
 def test_processes_a_statement():
