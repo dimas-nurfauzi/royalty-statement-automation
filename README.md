@@ -9,7 +9,7 @@ to add up before anyone gets paid.
 > and amounts are made up by a generator script. No real company, person or
 > statement is used.
 
-**Status:** work in progress.
+**Status:** B1–B3 done: statements go from an n8n form through the service into Google Sheets. B4 (local LLM) and B5 (report) are next.
 
 ## The problem
 
@@ -66,6 +66,7 @@ make test   # creates .venv on first run
 make data   # regenerate the synthetic data (same seed, same files)
 make eval   # measure matching against the expected answers
 make process FILE=data/statements/harbour_2026Q3.csv   # one statement as JSON
+make up     # service + n8n in Docker (see docs/setup-n8n.md)
 make help
 ```
 
@@ -74,11 +75,19 @@ make help
 - How lines are matched and when a person is asked:
   [docs/decisions/0002-matching-rules.md](docs/decisions/0002-matching-rules.md)
 - Results: [docs/evaluation.md](docs/evaluation.md)
+- Running the n8n workflow with Google Sheets:
+  [docs/setup-n8n.md](docs/setup-n8n.md)
+  (Bahasa Indonesia: [docs/setup-n8n.id.md](docs/setup-n8n.id.md))
+
+**What leaves your machine:** only what the workflow writes to Google Sheets
+(titles, amounts, suggestions, payout totals). Statements and the catalogue
+stay local, and the LLM (B4) runs locally on Ollama.
 
 ## Layout
 
 ```
-src/royalty/   Python package (service code)
+src/royalty/   Python package (service code, HTTP API)
+n8n/           the n8n workflow (importable JSON)
 data/          synthetic catalogue, statements and expected answers
 tests/         pytest
 docs/          decisions and write-ups

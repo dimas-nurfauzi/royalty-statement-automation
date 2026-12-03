@@ -1,0 +1,36 @@
+# Local stack: the Python service and n8n. Ports are bound to 127.0.0.1 only,
+# so nothing is reachable from the network.
+name: royalty
+
+services:
+  api:
+    build: .
+    image: royalty-api:local
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    mem_limit: 256m
+
+  n8n:
+    image: n8nio/n8n:2.49.5
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      GENERIC_TIMEZONE: Asia/Makassar
+      TZ: Asia/Makassar
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_SECURE_COOKIE: "false" # plain http on localhost only
+      # Local dev keeps n8n's own data in SQLite on a volume. On the server
+      # (server-from-scratch) n8n uses Postgres.
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n:/workflows:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 1g
+
+volumes:
+  n8n-data:
