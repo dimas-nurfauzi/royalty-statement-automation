@@ -57,6 +57,19 @@ statement file ──► n8n ──► Python service ────────�
 | B4 | LLM for unknown formats and hard title matches, with evaluation | Measured against the known answers, compared with rules only |
 | B5 | Discovery, prioritisation, impact report, one-page summary | A non-technical reader understands what it does and what it saves |
 
+## Try it
+
+Needs Python 3.12 and make.
+
+```bash
+make test   # creates .venv on first run
+make data   # regenerate the synthetic data (same seed, same files)
+make help
+```
+
+The synthetic data and the problems built into it are described in
+[docs/decisions/0001-synthetic-data.md](docs/decisions/0001-synthetic-data.md).
+
 ## Layout
 
 ```

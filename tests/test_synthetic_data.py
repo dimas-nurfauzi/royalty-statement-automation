@@ -1,0 +1,69 @@
+"""The committed data is reproducible, labelled synthetic, and its answers add up."""
+
+import filecmp
+import json
+from decimal import Decimal
+from pathlib import Path
+
+from royalty import catalogue
+from royalty.iswc import normalise
+from royalty.synth import HEADER_NOTE, generate
+
+DATA = Path(__file__).parent.parent / "data"
+
+
+def test_generator_reproduces_committed_data(tmp_path):
+    generate(tmp_path)
+    for path in DATA.rglob("*"):
+        if path.is_file():
+            fresh = tmp_path / path.relative_to(DATA)
+            assert filecmp.cmp(path, fresh, shallow=False), f"{path} differs from a fresh run"
+
+
+def test_every_statement_says_it_is_synthetic():
+    for path in (DATA / "statements").glob("*.csv"):
+        assert HEADER_NOTE in path.read_text(encoding="utf-8"), path.name
+
+
+def test_catalogue_shares_add_up_to_100():
+    cat = catalogue.load(DATA / "catalogue")
+    assert len(cat.works) == 40
+    for work in cat.works.values():
+        assert sum(s.percent for s in work.shares) == 100, work.work_id
+        assert all(s.writer_id in cat.writers for s in work.shares)
+
+
+def test_catalogue_iswcs_are_valid_and_unique():
+    cat = catalogue.load(DATA / "catalogue")
+    iswcs = [w.iswc for w in cat.works.values() if w.iswc]
+    assert len(iswcs) == 36
+    assert len(set(iswcs)) == len(iswcs)
+    assert all(normalise(i) == i for i in iswcs)
+
+
+def test_expected_answers_add_up():
+    answers = json.loads((DATA / "expected" / "answers.json").read_text(encoding="utf-8"))
+    cat = catalogue.load(DATA / "catalogue")
+    for st in answers["statements"]:
+        total = sum(Decimal(line["amount"]) for line in st["lines"])
+        assert total == Decimal(st["actual_total"]), st["file"]
+        mismatch = st["stated_total"] is not None and Decimal(st["stated_total"]) != total
+        assert mismatch == ("total_mismatch" in st["issues"]), st["file"]
+        for line in st["lines"]:
+            assert line["work_id"] is None or line["work_id"] in cat.works
+            assert (line["work_id"] is None) == ("unknown_work" in line["issues"])
+
+
+def test_data_covers_every_problem_we_want_to_measure():
+    answers = json.loads((DATA / "expected" / "answers.json").read_text(encoding="utf-8"))
+    line_issues = {i for st in answers["statements"] for ln in st["lines"] for i in ln["issues"]}
+    file_issues = {i for st in answers["statements"] for i in st["issues"]}
+    assert line_issues >= {
+        "no_iswc",
+        "invalid_iswc",
+        "title_variant",
+        "unknown_work",
+        "duplicate",
+        "negative_amount",
+    }
+    assert file_issues == {"total_mismatch"}
