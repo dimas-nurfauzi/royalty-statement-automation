@@ -20,6 +20,7 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
+from royalty import holdout
 from royalty.iswc import format_iswc, normalise
 from royalty.text import strip_accents
 
@@ -355,6 +356,9 @@ def generate(out: Path) -> None:
     with open(out / "expected" / "answers.json", "w", encoding="utf-8") as f:
         json.dump(expected, f, indent=2, ensure_ascii=False)
         f.write("\n")
+
+    # The second set, written after the rules, to test them on new problems.
+    holdout.generate(out / "holdout", raw, write_csv)
 
 
 if __name__ == "__main__":

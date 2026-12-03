@@ -2,7 +2,7 @@ from decimal import Decimal as D
 from pathlib import Path
 
 from royalty import catalogue
-from royalty.evaluate import evaluate
+from royalty.evaluate import HOLDOUT, evaluate
 from royalty.process import process_text
 
 DATA = Path(__file__).parent.parent / "data"
@@ -43,3 +43,11 @@ def test_evaluation_never_pays_the_wrong_songwriter():
     assert r["amounts_right"] == r["lines"]
     for tag, v in r["issues"].items():
         assert v["found"] == v["expected"], tag
+
+
+def test_rules_stay_safe_on_the_holdout_set():
+    """Data the rules weren't written for: they may ask a person more often,
+    but they must still never pay the wrong songwriter."""
+    r = evaluate(HOLDOUT)
+    assert r["outcomes"].get("auto_wrong", 0) == 0
+    assert r["outcomes"]["not_read"] == 20  # the two unknown formats, refused whole
