@@ -64,11 +64,16 @@ Needs Python 3.12 and make.
 ```bash
 make test   # creates .venv on first run
 make data   # regenerate the synthetic data (same seed, same files)
+make eval   # measure matching against the expected answers
+make process FILE=data/statements/harbour_2026Q3.csv   # one statement as JSON
 make help
 ```
 
-The synthetic data and the problems built into it are described in
-[docs/decisions/0001-synthetic-data.md](docs/decisions/0001-synthetic-data.md).
+- The synthetic data and the problems built into it:
+  [docs/decisions/0001-synthetic-data.md](docs/decisions/0001-synthetic-data.md)
+- How lines are matched and when a person is asked:
+  [docs/decisions/0002-matching-rules.md](docs/decisions/0002-matching-rules.md)
+- Results: [docs/evaluation.md](docs/evaluation.md)
 
 ## Layout
 

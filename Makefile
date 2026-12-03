@@ -1,7 +1,7 @@
 VENV := .venv
 PY := $(VENV)/bin/python
 
-.PHONY: help venv data test lint check-data
+.PHONY: help venv data test lint check-data eval process
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -26,3 +26,9 @@ test: venv ## Run the tests
 lint: venv ## Lint and check formatting
 	$(VENV)/bin/ruff check .
 	$(VENV)/bin/ruff format --check .
+
+eval: venv ## Measure matching against the expected answers (writes out/evaluation.md)
+	$(PY) -m royalty.evaluate
+
+process: venv ## Process one statement: make process FILE=data/statements/harbour_2026Q3.csv
+	$(PY) -m royalty.process $(FILE)
