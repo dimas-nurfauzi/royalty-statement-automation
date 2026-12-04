@@ -128,6 +128,9 @@ def evaluate(
         )
         statements.append(result)
     return {
+        "statements": len(answers["statements"]),
+        # Read with a format the LLM proposed: a person still confirms it once.
+        "new_formats_read": sum("unconfirmed_format" in x["issues"] for x in statements),
         "lines": lines,
         "outcomes": dict(outcomes),
         "amounts_right": amounts_right,

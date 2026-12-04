@@ -9,7 +9,7 @@ to add up before anyone gets paid.
 > and amounts are made up by a generator script. No real company, person or
 > statement is used.
 
-**Status:** B1–B4 done: statements go from an n8n form through the service into Google Sheets, and a local LLM (optional) suggests matches for hard lines and describes unknown formats, always for a person to confirm. B5 (report) is next.
+**Status:** B1–B5 done. For a non-technical overview, start with the [one-page summary](docs/summary.md).
 
 ## The problem
 
@@ -79,6 +79,10 @@ make help
 - What the LLM may and may not do:
   [docs/decisions/0004-llm-assist.md](docs/decisions/0004-llm-assist.md)
 - Results: [docs/evaluation.md](docs/evaluation.md)
+- What it saves, and what's assumed: [docs/impact.md](docs/impact.md)
+  (`make impact`)
+- The process today and with the system: [docs/discovery.md](docs/discovery.md);
+  what's next: [docs/roadmap.md](docs/roadmap.md)
 - Running the n8n workflow with Google Sheets:
   [docs/setup-n8n.md](docs/setup-n8n.md)
   (Bahasa Indonesia: [docs/setup-n8n.id.md](docs/setup-n8n.id.md))
