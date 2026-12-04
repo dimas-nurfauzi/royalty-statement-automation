@@ -74,6 +74,8 @@ make help
 
 - The synthetic data and the problems built into it:
   [docs/decisions/0001-synthetic-data.md](docs/decisions/0001-synthetic-data.md)
+- What data may go to an AI model, and what AI may decide:
+  [docs/ai-policy.md](docs/ai-policy.md)
 - How lines are matched and when a person is asked:
   [docs/decisions/0002-matching-rules.md](docs/decisions/0002-matching-rules.md)
 - What the LLM may and may not do:
