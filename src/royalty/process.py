@@ -16,11 +16,14 @@ from royalty.catalogue import Catalogue
 from royalty.formats import KNOWN, FormatSpec, Statement, parse_text
 from royalty.matching import Matcher
 from royalty.money import split
+from royalty.title_help import ASK_FOR, TitleHelper
 
 CATALOGUE = Path(__file__).resolve().parents[2] / "data" / "catalogue"
 
 
-def process_statement(st: Statement, cat: Catalogue) -> dict:
+def process_statement(st: Statement, cat: Catalogue, helper: TitleHelper | None = None) -> dict:
+    """``helper``: ask the LLM for a better suggestion on hard lines (B4). It only
+    changes what a person is shown; a line in review stays in review."""
     matcher = Matcher(cat)
     seen: set[tuple[str, ...]] = set()
     lines, payouts = [], {}
@@ -40,17 +43,27 @@ def process_statement(st: Statement, cat: Catalogue) -> dict:
             for writer_id, amount in parts.items():
                 payouts[writer_id] = payouts.get(writer_id, Decimal(0)) + amount
 
-        work = cat.works.get(m.work_id) if m.work_id else None
+        suggested, suggested_by, llm_reason = m.work_id, "rules", None
+        if helper and status == "review" and ASK_FOR & set(m.reasons):
+            conflict = m.work_id if "iswc_title_conflict" in m.reasons else None
+            help_ = helper.ask(line, extra=conflict)
+            if help_ is not None:
+                suggested, suggested_by, llm_reason = help_.work_id, "llm", help_.why
+
+        work = cat.works.get(suggested) if suggested else None
         lines.append(
             {
                 "row": line.row,
                 "title": line.title,
                 "amount": str(line.amount),
-                "work_id": m.work_id,
+                "work_id": suggested,
                 "work_title": work.title if work else None,
                 "method": m.method,
                 "score": m.score,
                 "status": status,
+                "suggested_by": suggested_by,
+                "rules_work_id": m.work_id,
+                "llm_reason": llm_reason,
                 "reasons": reasons,
                 "flags": list(m.flags),
                 "note": line.note,
@@ -88,10 +101,14 @@ def process_statement(st: Statement, cat: Catalogue) -> dict:
 
 
 def process_text(
-    text: str, file: str, cat: Catalogue, specs: tuple[FormatSpec, ...] = KNOWN
+    text: str,
+    file: str,
+    cat: Catalogue,
+    specs: tuple[FormatSpec, ...] = KNOWN,
+    helper: TitleHelper | None = None,
 ) -> dict:
     st, _ = parse_text(text, file, specs)
-    return process_statement(st, cat)
+    return process_statement(st, cat, helper)
 
 
 def main(argv: list[str]) -> None:

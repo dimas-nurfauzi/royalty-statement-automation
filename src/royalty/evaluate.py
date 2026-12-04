@@ -20,14 +20,18 @@ Two sets are measured: ``data/`` (written together with the rules) and
 for). See ``royalty.holdout``.
 """
 
+import argparse
 import json
+import statistics
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 
 from royalty import catalogue as catalogue_mod
 from royalty.formats import UnknownFormat
+from royalty.llm import Ollama
 from royalty.process import CATALOGUE, process_text
+from royalty.title_help import TitleHelper
 
 DATA = CATALOGUE.parent
 HOLDOUT = DATA / "holdout"
@@ -50,7 +54,22 @@ def outcome(expected_id: str | None, got: dict) -> str:
     return "review_right" if got["work_id"] == expected_id else "review_wrong"
 
 
-def evaluate(data: Path = DATA, catalogue_dir: Path = CATALOGUE) -> dict:
+# A line the LLM could have matched on its own, if we let it (we don't, see
+# decision 0004): in review only because of its title, and the LLM named a song.
+TITLE_ONLY = {"close_title", "not_found", "iswc_title_conflict"}
+
+
+def what_if(got: dict) -> bool:
+    return (
+        got["suggested_by"] == "llm"
+        and got["work_id"] is not None
+        and set(got["reasons"]) <= TITLE_ONLY
+    )
+
+
+def evaluate(
+    data: Path = DATA, catalogue_dir: Path = CATALOGUE, helper: TitleHelper | None = None
+) -> dict:
     cat = catalogue_mod.load(catalogue_dir)
     answers = json.loads((data / "expected" / "answers.json").read_text(encoding="utf-8"))
     outcomes: Counter = Counter()
@@ -58,12 +77,14 @@ def evaluate(data: Path = DATA, catalogue_dir: Path = CATALOGUE) -> dict:
     expected_count: Counter = Counter()
     false_alarms: Counter = Counter()
     by_variant: dict[str, Counter] = {}
+    whatif: Counter = Counter()
     amounts_right = lines = 0
     statements = []
     for st in answers["statements"]:
         path = data / "statements" / st["file"]
         try:
-            result = process_text(path.read_text(encoding="utf-8"), st["file"], cat)
+            text = path.read_text(encoding="utf-8")
+            result = process_text(text, st["file"], cat, helper=helper)
         except UnknownFormat:
             # Refused whole: every line goes to a person with nothing filled in.
             for exp in st["lines"]:
@@ -83,6 +104,11 @@ def evaluate(data: Path = DATA, catalogue_dir: Path = CATALOGUE) -> dict:
             outcomes[got_outcome] += 1
             by_variant.setdefault(exp.get("variant", "-"), Counter())[got_outcome] += 1
             amounts_right += Decimal(got["amount"]) == Decimal(exp["amount"])
+            if what_if(got):
+                agrees = got["work_id"] == got["rules_work_id"]
+                right = got["work_id"] == exp["work_id"]
+                whatif[("any", right)] += 1
+                whatif[("agrees", right)] += agrees
             for tag, signalled in SIGNALS.items():
                 if tag in exp["issues"]:
                     expected_count[tag] += 1
@@ -102,6 +128,10 @@ def evaluate(data: Path = DATA, catalogue_dir: Path = CATALOGUE) -> dict:
         "outcomes": dict(outcomes),
         "amounts_right": amounts_right,
         "by_variant": {k: dict(v) for k, v in sorted(by_variant.items())},
+        "what_if": {
+            "any": {"right": whatif[("any", True)], "wrong": whatif[("any", False)]},
+            "agrees": {"right": whatif[("agrees", True)], "wrong": whatif[("agrees", False)]},
+        },
         "issues": {
             tag: {"expected": expected_count[tag], "found": found[tag], "false": false_alarms[tag]}
             for tag in [*SIGNALS, "total_mismatch"]
@@ -144,11 +174,63 @@ def report(r: dict) -> str:
     return "\n".join(md) + "\n"
 
 
+def compare(models: list[str], url: str) -> str:
+    """Rules only vs rules + each model, on both sets, as one markdown table."""
+    cat = catalogue_mod.load(CATALOGUE)
+    head = (
+        "| Set | Matcher | Auto right | **Auto wrong** | Review, right suggestion "
+        "| Review, no right suggestion | Not read | Would-be auto: right / **wrong** "
+        "| ... agreeing with rules: right / **wrong** | LLM calls | p50 | p95 |"
+    )
+    md = [head, "|---" * 12 + "|"]
+    for set_name, data in [("first", DATA), ("holdout", HOLDOUT)]:
+        for model in [None, *models]:
+            llm = Ollama(model=model, url=url) if model else None
+            r = evaluate(data, helper=TitleHelper(llm, cat) if llm else None)
+            o, w = r["outcomes"], r["what_if"]
+            secs = sorted(llm.stats.seconds) if llm else []
+            p50 = f"{statistics.median(secs):.1f} s" if secs else "-"
+            p95 = f"{secs[max(0, round(0.95 * len(secs)) - 1)]:.1f} s" if secs else "-"
+            calls = f"{llm.stats.calls} ({llm.stats.failures} failed)" if llm else "-"
+            whatif = (
+                (
+                    f"{w['any']['right']} / **{w['any']['wrong']}**",
+                    f"{w['agrees']['right']} / **{w['agrees']['wrong']}**",
+                )
+                if llm
+                else ("-", "-")
+            )
+            cells = [
+                set_name,
+                model or "rules only",
+                *(str(o.get(k, 0)) for k in OUTCOMES[:2]),
+                *(str(o.get(k, 0)) for k in OUTCOMES[2:]),
+                *whatif,
+                calls,
+                p50,
+                p95,
+            ]
+            cells[3] = f"**{cells[3]}**"
+            md.append("| " + " | ".join(cells) + " |")
+            if llm:
+                detail = OUT / f"evaluation-{set_name}-{model.replace(':', '_')}.md"
+                detail.write_text(report(r), encoding="utf-8")
+    return "\n".join(md) + "\n"
+
+
 def main() -> None:
-    text = "## First set (data/)\n\n" + report(evaluate())
-    text += "\n## Holdout set (data/holdout/)\n\n" + report(evaluate(HOLDOUT))
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--models", help="compare rules only with these Ollama models, e.g. a,b")
+    ap.add_argument("--ollama-url", default="http://localhost:11434")
+    args = ap.parse_args()
     OUT.mkdir(exist_ok=True)
-    (OUT / "evaluation.md").write_text(text, encoding="utf-8")
+    if args.models:
+        text = compare([m.strip() for m in args.models.split(",") if m.strip()], args.ollama_url)
+        (OUT / "evaluation-llm.md").write_text(text, encoding="utf-8")
+    else:
+        text = "## First set (data/)\n\n" + report(evaluate())
+        text += "\n## Holdout set (data/holdout/)\n\n" + report(evaluate(HOLDOUT))
+        (OUT / "evaluation.md").write_text(text, encoding="utf-8")
     print(text)
 
 

@@ -1,7 +1,7 @@
 VENV := .venv
 PY := $(VENV)/bin/python
 
-.PHONY: help venv data test lint check-data eval process api up down logs import
+.PHONY: help venv data test lint check-data eval eval-llm process api up down logs import
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -29,6 +29,10 @@ lint: venv ## Lint and check formatting
 
 eval: venv ## Measure matching against the expected answers (writes out/evaluation.md)
 	$(PY) -m royalty.evaluate
+
+MODELS ?= qwen2.5:3b
+eval-llm: venv ## Compare rules only with local models: make eval-llm MODELS=qwen2.5:3b,qwen2.5:7b (needs Ollama)
+	$(PY) -m royalty.evaluate --models $(MODELS)
 
 process: venv ## Process one statement: make process FILE=data/statements/harbour_2026Q3.csv
 	$(PY) -m royalty.process $(FILE)
