@@ -40,6 +40,14 @@ don't add up. Some are deliberately hard (`Static Orange` is not
 `Orange Static`; `Langit Biru` is not `Langit Jingga`), because a matcher
 that is too eager is worse than one that asks a person.
 
+## Holdout set (added in B4)
+
+After the rules were written, a second set was added (`src/royalty/holdout.py`,
+`data/holdout/`), with problems the rules have no rule for and two formats the
+code has never seen. Its cases are written out by hand so a reader can see
+what is being tested; only amounts are random. It measures how the rules (and
+later the LLM) do on data they weren't fitted to.
+
 ## Limits
 
 One person wrote these patterns. Real statements will have problems this set
