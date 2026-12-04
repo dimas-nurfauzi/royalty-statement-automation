@@ -5,6 +5,7 @@ Measured against the expected answers. Reproduce with `make eval` (writes
 
 - [Rules only, first set (B2)](#rules-only-first-set-b2)
 - [Rules only, holdout set (B4)](#rules-only-holdout-set-b4)
+- [Rules + local LLM (B4)](#rules--local-llm-b4)
 
 ## Rules only, first set (B2)
 
@@ -96,3 +97,83 @@ By kind of title problem, on the two statements that were read:
 
 These are written by the same person as the rules, after the rules. They are
 less flattering than the first set but still not real statements.
+
+## Rules + local LLM (B4)
+
+The same two sets, with a local model helping where the rules give up
+([decision 0004](decisions/0004-llm-assist.md)): it suggests a song for lines
+already in review, and describes formats the code doesn't know. It never
+matches automatically. Reproduce with:
+
+```bash
+docker run -d --name ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.40.18
+docker exec ollama ollama pull qwen2.5:7b   # and 1.5b, 3b
+make eval-llm MODELS=qwen2.5:1.5b,qwen2.5:3b,qwen2.5:7b
+```
+
+Measured on 2026-12-04: laptop, AMD Ryzen 7 (16 threads), CPU only, 14 GB
+RAM, Ollama 0.40.18, temperature 0, fixed seed.
+
+| Set | Matcher | Auto right | **Auto wrong** | Review, right suggestion | Review, no right suggestion | Not read | Would-be auto: right / **wrong** | LLM calls | p50 | p95 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| first | rules only | 53 | **0** | 12 | 0 | 0 | - | - | - | - |
+| first | qwen2.5:1.5b | 53 | **0** | 10 | 2 | 0 | 5 / **1** | 10 | 1.8 s | 4.6 s |
+| first | qwen2.5:3b | 53 | **0** | 8 | 4 | 0 | 4 / **2** | 10 | 4.2 s | 10.0 s |
+| first | qwen2.5:7b | 53 | **0** | 9 | 3 | 0 | 6 / **3** | 10 | 7.7 s | 21.3 s |
+| holdout | rules only | 12 | **0** | 11 | 5 | 20 | - | - | - | - |
+| holdout | qwen2.5:1.5b | 12 | **0** | 12 | 4 | 20 | 8 / **2** | 18 | 2.0 s | 6.0 s |
+| holdout | qwen2.5:3b | 12 | **0** | 11 | 5 | 20 | 10 / **3** | 18 | 4.1 s | 9.6 s |
+| **holdout** | **qwen2.5:7b** | **19** | **0** | **16** | **3** | **10** | 14 / **3** | 21 | 8.4 s | 24.5 s |
+
+"Would-be auto" is what would have happened if lines the LLM named a song for
+(and that were in review only because of their title) had been paid
+automatically. We don't do that; the column is there to show why. No call
+failed in this run. Latency is per call, model already loaded.
+
+### What happened
+
+- **Unknown formats: the 7B model reads one of two, and the checks stop the
+  other.** For the Indonesian statement it named every column, the decimal
+  comma, the comma between writers and the `TOTAL` row: all 10 amounts read
+  exactly, held as `unconfirmed_format` for a person to confirm. For the
+  tab-separated report it claimed decimal commas, which would have turned
+  `191.8422` into `1918422`; the number-style check refused it and the file
+  stayed unread. The 1.5B and 3B models read neither: their proposals failed
+  the checks (an empty line as the header, a column that doesn't exist, a
+  total row read as a song, decimal commas on point numbers).
+- **That's where the time goes:** on the holdout set the 7B model takes lines
+  nobody can start on from 20 to 10, and lines a person must search by hand
+  (no right suggestion, or not read) from 25 to 13.
+- **Title suggestions: only the 7B model helps, and only on the holdout set.**
+  It gives the right suggestion for every new kind of title problem (suffixes
+  the rules don't know, `feat.`, the ISWC of another song). On the first set
+  every model makes suggestions worse than the rules: the rules were already
+  right there, and the models suggest a song for lines that aren't ours.
+- **Songs that aren't ours are where the models fail.** With the 7B model all
+  three look-alikes in the holdout set get a song suggested (`Salt in the
+  Window` as `Salt in the Wind`, `Kota Tanpa Cahaya` twice as `Kota Tanpa
+  Hujan`). A person rejects those in review, but paid automatically they
+  would be wrong payments: 1 to 3 per set for every model. That's the evidence for decision 0004's "never automatic",
+  even when the LLM agrees with the rules' own best guess (1 wrong on the
+  holdout set for the 3B and 7B models).
+- **Bigger is slower:** p95 of 24.5 s per call on CPU for 7B. Fine for a
+  statement processed in the background (n8n waits), not for anything
+  interactive.
+
+### Honest limits
+
+- **The prompt was written after the holdout cases.** It names kinds of
+  differences ("feat.", a version suffix, "ae" for "ä") that the holdout set
+  contains. The holdout set is a fair test of the rules, less so of the
+  prompt. Real statements are the test that counts.
+- **One prompt change was made after a first run** with `qwen2.5:3b`: the
+  reason comes before the answer, and "if the statement names no writers,
+  decide on the title alone" was added (it had answered "none" for any line
+  without writers). It didn't change the 3B model's results much; the table
+  above is after that change, for all models.
+- **Small sets:** 48 and 65 lines. One line is 2 percentage points. Treat
+  differences of a line or two as noise.
+- **Two real bugs were found by running real models**, not by the tests with
+  a fake model: an empty header line crashed the format check, and a missing
+  total row would have counted the money twice. Both are now refused, with a
+  test each.

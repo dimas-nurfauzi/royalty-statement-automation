@@ -28,6 +28,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from royalty import catalogue as catalogue_mod
+from royalty.format_help import FormatHelper
 from royalty.formats import UnknownFormat
 from royalty.llm import Ollama
 from royalty.process import CATALOGUE, process_text
@@ -68,7 +69,10 @@ def what_if(got: dict) -> bool:
 
 
 def evaluate(
-    data: Path = DATA, catalogue_dir: Path = CATALOGUE, helper: TitleHelper | None = None
+    data: Path = DATA,
+    catalogue_dir: Path = CATALOGUE,
+    helper: TitleHelper | None = None,
+    formats: FormatHelper | None = None,
 ) -> dict:
     cat = catalogue_mod.load(catalogue_dir)
     answers = json.loads((data / "expected" / "answers.json").read_text(encoding="utf-8"))
@@ -84,7 +88,7 @@ def evaluate(
         path = data / "statements" / st["file"]
         try:
             text = path.read_text(encoding="utf-8")
-            result = process_text(text, st["file"], cat, helper=helper)
+            result = process_text(text, st["file"], cat, helper=helper, formats=formats)
         except UnknownFormat:
             # Refused whole: every line goes to a person with nothing filled in.
             for exp in st["lines"]:
@@ -186,7 +190,11 @@ def compare(models: list[str], url: str) -> str:
     for set_name, data in [("first", DATA), ("holdout", HOLDOUT)]:
         for model in [None, *models]:
             llm = Ollama(model=model, url=url) if model else None
-            r = evaluate(data, helper=TitleHelper(llm, cat) if llm else None)
+            r = evaluate(
+                data,
+                helper=TitleHelper(llm, cat) if llm else None,
+                formats=FormatHelper(llm) if llm else None,
+            )
             o, w = r["outcomes"], r["what_if"]
             secs = sorted(llm.stats.seconds) if llm else []
             p50 = f"{statistics.median(secs):.1f} s" if secs else "-"

@@ -102,3 +102,14 @@ def test_unreachable_ollama_is_an_llm_error():
     with pytest.raises(llm.LlmError):
         client.ask("s", "u", {"type": "object"})
     assert (client.stats.calls, client.stats.failures) == (1, 1)
+
+
+def test_a_connection_reset_is_an_llm_error(monkeypatch):
+    """Ollama still starting up resets the connection; that must not crash a statement."""
+
+    def reset(*args, **kwargs):
+        raise ConnectionResetError(104, "Connection reset by peer")
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", reset)
+    with pytest.raises(llm.LlmError):
+        llm.Ollama().ask("s", "u", {"type": "object"})

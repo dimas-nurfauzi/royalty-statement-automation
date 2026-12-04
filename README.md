@@ -9,7 +9,7 @@ to add up before anyone gets paid.
 > and amounts are made up by a generator script. No real company, person or
 > statement is used.
 
-**Status:** B1–B3 done: statements go from an n8n form through the service into Google Sheets. B4 (local LLM) and B5 (report) are next.
+**Status:** B1–B4 done: statements go from an n8n form through the service into Google Sheets, and a local LLM (optional) suggests matches for hard lines and describes unknown formats, always for a person to confirm. B5 (report) is next.
 
 ## The problem
 
@@ -67,6 +67,8 @@ make data   # regenerate the synthetic data (same seed, same files)
 make eval   # measure matching against the expected answers
 make process FILE=data/statements/harbour_2026Q3.csv   # one statement as JSON
 make up     # service + n8n in Docker (see docs/setup-n8n.md)
+make up-llm # the same, plus a local LLM (Ollama, qwen2.5:7b, ~5 GB)
+make eval-llm MODELS=qwen2.5:7b   # rules only vs the model (needs Ollama)
 make help
 ```
 
@@ -74,6 +76,8 @@ make help
   [docs/decisions/0001-synthetic-data.md](docs/decisions/0001-synthetic-data.md)
 - How lines are matched and when a person is asked:
   [docs/decisions/0002-matching-rules.md](docs/decisions/0002-matching-rules.md)
+- What the LLM may and may not do:
+  [docs/decisions/0004-llm-assist.md](docs/decisions/0004-llm-assist.md)
 - Results: [docs/evaluation.md](docs/evaluation.md)
 - Running the n8n workflow with Google Sheets:
   [docs/setup-n8n.md](docs/setup-n8n.md)
@@ -81,7 +85,8 @@ make help
 
 **What leaves your machine:** only what the workflow writes to Google Sheets
 (titles, amounts, suggestions, payout totals). Statements and the catalogue
-stay local, and the LLM (B4) runs locally on Ollama.
+stay local, and the LLM runs locally on Ollama; nothing is sent to an
+outside model.
 
 ## Layout
 

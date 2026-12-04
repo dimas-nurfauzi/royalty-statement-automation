@@ -111,7 +111,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Only the lines a person must look at. The service already decided which.\nconst r = $('Call service').first().json;\nconst p = $('Prepare file').first().json;\nreturn r.lines\n  .filter((l) => l.status === 'review')\n  .map((l) => ({ json: {\n    received_at: p.receivedAt,\n    file: r.file,\n    row: l.row,\n    title: l.title,\n    amount: l.amount,\n    currency: r.currency,\n    suggestion: l.work_id ? `${l.work_title} (${l.work_id})` : '',\n    method: l.method,\n    score: l.score,\n    reasons: l.reasons.join(', '),\n    flags: l.flags.join(', '),\n    note: l.note,\n    decision: '',\n    decided_by: '',\n  } }));"
+        "jsCode": "// Only the lines a person must look at. The service already decided which.\nconst r = $('Call service').first().json;\nconst p = $('Prepare file').first().json;\nreturn r.lines\n  .filter((l) => l.status === 'review')\n  .map((l) => ({ json: {\n    received_at: p.receivedAt,\n    file: r.file,\n    row: l.row,\n    title: l.title,\n    amount: l.amount,\n    currency: r.currency,\n    suggestion: l.work_id ? `${l.work_title} (${l.work_id})${l.suggested_by === 'llm' ? ' [LLM]' : ''}` : '',\n    method: l.method,\n    score: l.score,\n    reasons: l.reasons.join(', '),\n    flags: l.flags.join(', '),\n    note: l.note,\n    decision: '',\n    decided_by: '',\n  } }));"
       },
       "name": "Review rows",
       "type": "n8n-nodes-base.code",
