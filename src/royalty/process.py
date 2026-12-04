@@ -13,7 +13,8 @@ from pathlib import Path
 
 from royalty import catalogue as catalogue_mod
 from royalty.catalogue import Catalogue
-from royalty.formats import KNOWN, FormatSpec, Statement, parse_text
+from royalty.format_help import FormatHelper, describe
+from royalty.formats import KNOWN, FormatSpec, Statement, UnknownFormat, parse_text
 from royalty.matching import Matcher
 from royalty.money import split
 from royalty.title_help import ASK_FOR, TitleHelper
@@ -106,8 +107,22 @@ def process_text(
     cat: Catalogue,
     specs: tuple[FormatSpec, ...] = KNOWN,
     helper: TitleHelper | None = None,
+    formats: FormatHelper | None = None,
 ) -> dict:
-    st, _ = parse_text(text, file, specs)
+    """``formats``: if no known format fits, ask the LLM to describe one (B4). A
+    statement read that way is held until a person confirms the format."""
+    try:
+        st, _ = parse_text(text, file, specs)
+    except UnknownFormat:
+        spec = formats.propose(text, file) if formats else None
+        if spec is None:
+            raise
+        st, _ = parse_text(text, file, (spec,))
+        result = process_statement(st, cat, helper)
+        result["issues"].append("unconfirmed_format")
+        result["payable"] = False
+        result["proposed_format"] = describe(spec)
+        return result
     return process_statement(st, cat, helper)
 
 

@@ -29,6 +29,7 @@ class FormatSpec:
     decimal_comma: bool = False
     total_label: str | None = None  # a row whose title cell is this holds the stated total
     writers_last_first: bool = False  # "Berg, Jonas; Tan, Mei Lin"
+    writers_separator: str = ";"  # between writers in one cell
 
     def check(self) -> None:
         """Every column the spec uses must exist in its header."""
@@ -109,8 +110,8 @@ def detect(text: str, specs: tuple[FormatSpec, ...] = KNOWN) -> tuple[FormatSpec
     raise UnknownFormat("no known header row found")
 
 
-def _writer_names(cell: str, last_first: bool) -> tuple[str, ...]:
-    names = [n.strip() for n in cell.split(";") if n.strip()]
+def _writer_names(cell: str, last_first: bool, separator: str = ";") -> tuple[str, ...]:
+    names = [n.strip() for n in cell.split(separator) if n.strip()]
     if last_first:
         names = [" ".join(reversed([p.strip() for p in n.split(",", 1)])) for n in names]
     return tuple(names)
@@ -145,7 +146,9 @@ def parse_text(
                 title=title,
                 amount=amount,
                 iswc=cell(row, spec.iswc),
-                writers=_writer_names(cell(row, spec.writers) or "", spec.writers_last_first),
+                writers=_writer_names(
+                    cell(row, spec.writers) or "", spec.writers_last_first, spec.writers_separator
+                ),
                 note=cell(row, spec.note) or "",
                 cells=tuple(c.strip() for c in row),
             )

@@ -8,6 +8,11 @@ services:
     image: royalty-api:local
     ports:
       - "127.0.0.1:8000:8000"
+    environment:
+      # none (default): rules only. ollama: start with `make up-llm`.
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
     restart: unless-stopped
     mem_limit: 256m
 
@@ -32,5 +37,18 @@ services:
     restart: unless-stopped
     mem_limit: 1g
 
+  # Local LLM (B4), only with `--profile llm`. Bound to 127.0.0.1;
+  # statements never leave the machine.
+  ollama:
+    image: ollama/ollama:0.40.18
+    profiles: [llm]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+    mem_limit: 8g
+
 volumes:
   n8n-data:
+  ollama-models:

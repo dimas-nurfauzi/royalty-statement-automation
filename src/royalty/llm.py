@@ -8,15 +8,15 @@ Configured by environment:
 
 - ``LLM_PROVIDER``: ``none`` (default: rules only, as before B4) or ``ollama``;
 - ``OLLAMA_URL``: default ``http://localhost:11434``;
-- ``OLLAMA_MODEL``: default ``qwen2.5:3b``.
+- ``OLLAMA_MODEL``: default ``qwen2.5:7b``.
 
 Standard library only (``urllib``), so the service has no new dependency.
 """
 
+import http.client
 import json
 import os
 import time
-import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -43,7 +43,7 @@ class Stats:
 
 @dataclass
 class Ollama:
-    model: str = "qwen2.5:3b"
+    model: str = "qwen2.5:7b"
     url: str = "http://localhost:11434"
     timeout: float = 60.0
     stats: Stats = field(default_factory=Stats)
@@ -75,7 +75,9 @@ class Ollama:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 reply = json.load(resp)
             answer = json.loads(reply["message"]["content"])
-        except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e:
+        # OSError covers refused, reset and timed-out connections (URLError is one);
+        # HTTPException a server that hangs up mid-answer.
+        except (OSError, http.client.HTTPException, KeyError, ValueError) as e:
             self.stats.failures += 1
             raise LlmError(f"{self.name}: {e}") from e
         finally:
@@ -93,7 +95,7 @@ def from_env() -> Llm | None:
         return None
     if provider == "ollama":
         return Ollama(
-            model=os.environ.get("OLLAMA_MODEL", "qwen2.5:3b"),
+            model=os.environ.get("OLLAMA_MODEL", "qwen2.5:7b"),
             url=os.environ.get("OLLAMA_URL", "http://localhost:11434"),
         )
     raise ValueError(f"unknown LLM_PROVIDER: {provider!r} (use 'none' or 'ollama')")

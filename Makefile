@@ -1,7 +1,7 @@
 VENV := .venv
 PY := $(VENV)/bin/python
 
-.PHONY: help venv data test lint check-data eval eval-llm process api up down logs import
+.PHONY: help venv data test lint check-data eval eval-llm process api up up-llm down logs import
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -43,11 +43,15 @@ api: venv ## Run the service locally on :8000 (without Docker)
 up: ## Start the service and n8n in Docker
 	docker compose up -d --build --wait
 
+up-llm: ## Start the service, n8n and Ollama, and pull the model (qwen2.5:7b) on first run
+	LLM_PROVIDER=ollama docker compose --profile llm up -d --build --wait
+	docker compose exec -T ollama ollama pull qwen2.5:7b
+
 import: ## Import the workflow into n8n (OVERWRITES your edits in n8n: ID and credentials)
 	docker compose exec -T n8n n8n import:workflow --input=/workflows/statement-intake.json
 
-down: ## Stop the stack (n8n data is kept in its volume)
-	docker compose down
+down: ## Stop the stack (n8n data and models are kept in their volumes)
+	docker compose --profile llm down
 
 logs: ## Follow the service and n8n logs
 	docker compose logs -f --tail=50
